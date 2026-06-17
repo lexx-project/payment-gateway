@@ -1,0 +1,24 @@
+{
+  "name": "payment-gateway",
+  "version": "1.0.0",
+  "description": "Custom QRIS Static Payment Gateway",
+  "main": "src/index.js",
+  "scripts": {
+    "start": "node src/index.js",
+    "dev": "nodemon src/index.js"
+  },
+  "keywords": [
+    "payment",
+    "qris",
+    "gateway"
+  ],
+  "author": "",
+  "license": "ISC",
+  "dependencies": {
+    "cors": "^2.8.6",
+    "dotenv": "^17.4.2",
+    "express": "^5.2.1",
+    "pg": "^8.21.0",
+    "uuid": "^14.0.0"
+  }
+}
