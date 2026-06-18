@@ -71,6 +71,73 @@ function validateInternalSecret(req, res, next) {
  * Menggunakan interval PostgreSQL agar perhitungan waktu terjadi di DB
  * (menghindari clock skew antara server app dan server DB).
  */
+/**
+ * @swagger
+ * /api/internal/cleanup:
+ *   get:
+ *     summary: Expire transaksi PENDING yang kadaluarsa (untuk external cron)
+ *     description: |
+ *       Endpoint ini di-hit secara berkala oleh external cron service (cron-job.org)
+ *       untuk mengubah status transaksi PENDING yang sudah melewati grace period
+ *       menjadi EXPIRED.
+ *
+ *       **Interval yang disarankan:** Setiap 5 menit.
+ *
+ *       **Grace Period:** Dikonfigurasi via env `TRANSACTION_EXPIRY_MINUTES` (default: 10 menit).
+ *
+ *       **Keamanan:** Wajib menyertakan header `x-internal-secret`.
+ *
+ *       **Setup cron-job.org:**
+ *       - URL: `https://your-domain.vercel.app/api/internal/cleanup`
+ *       - Method: GET
+ *       - Header: `x-internal-secret: <INTERNAL_CLEANUP_SECRET>`
+ *     tags:
+ *       - Internal
+ *     security:
+ *       - InternalSecret: []
+ *     responses:
+ *       200:
+ *         description: Cleanup berhasil dijalankan
+ *         content:
+ *           application/json:
+ *             schema:
+ *               type: object
+ *               properties:
+ *                 success:
+ *                   type: boolean
+ *                   example: true
+ *                 message:
+ *                   type: string
+ *                   example: Cleanup selesai. 3 transaksi di-expire.
+ *                 expired_count:
+ *                   type: integer
+ *                   example: 3
+ *                 expired_transactions:
+ *                   type: array
+ *                   items:
+ *                     type: object
+ *                     properties:
+ *                       id:
+ *                         type: string
+ *                         format: uuid
+ *                       user_id:
+ *                         type: string
+ *                       client_app_id:
+ *                         type: string
+ *                       final_amount:
+ *                         type: integer
+ *                       created_at:
+ *                         type: string
+ *                         format: date-time
+ *                 executed_at:
+ *                   type: string
+ *                   format: date-time
+ *                 expiry_threshold_minutes:
+ *                   type: integer
+ *                   example: 10
+ *       401:
+ *         description: x-internal-secret tidak valid atau tidak disertakan
+ */
 router.get('/cleanup', validateInternalSecret, async (req, res) => {
   const expiryMinutes = parseInt(process.env.TRANSACTION_EXPIRY_MINUTES || '10', 10);
 

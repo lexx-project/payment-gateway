@@ -1,7 +1,7 @@
 /**
  * index.js - Entry point utama Payment Gateway
  *
- * Menyatukan semua route dan middleware.
+ * Menyatukan semua route, middleware, dan API documentation.
  * Siap untuk dijalankan di Vercel (serverless) maupun server biasa.
  */
 
@@ -9,24 +9,72 @@
 
 require('dotenv').config();
 
-const express = require('express');
-const cors    = require('cors');
-const app     = express();
+const express      = require('express');
+const cors         = require('cors');
+const swaggerJsdoc = require('swagger-jsdoc');
+const { apiReference } = require('@scalar/express-api-reference');
+
+const app = express();
+
+// ─── OpenAPI / Swagger Spec ───────────────────────────────────────────────────
+
+const swaggerOptions = {
+  definition: {
+    openapi: '3.0.0',
+    info: {
+      title:       'Custom QRIS Payment Gateway API',
+      version:     '1.0.0',
+      description: `
+API untuk sistem Custom Payment Gateway berbasis QRIS Statis dengan Unique Nominal.
+
+**Alur Pembayaran:**
+1. Client hit \`POST /api/checkout\` → terima \`transaction_id\` & \`final_amount\`
+2. Tampilkan QRIS / nominal ke user, mulai polling tiap 5 detik
+3. User transfer QRIS dengan nominal **persis** \`final_amount\`
+4. Sistem eksternal (Make.com) hit \`POST /api/webhook/incoming-fund\`
+5. Polling client menerima \`status: PAID\` → selesai
+      `.trim(),
+      contact: { name: 'Payment Gateway Admin' },
+    },
+    servers: [
+      { url: 'http://localhost:3000', description: 'Development' },
+      { url: 'https://your-app.vercel.app', description: 'Production (Vercel)' },
+    ],
+    components: {
+      securitySchemes: {
+        WebhookSecret: {
+          type:        'apiKey',
+          in:          'header',
+          name:        'x-webhook-secret',
+          description: 'Secret key untuk autentikasi webhook (env: WEBHOOK_SECRET)',
+        },
+        InternalSecret: {
+          type:        'apiKey',
+          in:          'header',
+          name:        'x-internal-secret',
+          description: 'Secret key untuk endpoint internal cron (env: INTERNAL_CLEANUP_SECRET)',
+        },
+      },
+    },
+  },
+  apis: ['./src/routes/*.js'], // Scan semua file route untuk JSDoc annotations
+};
+
+const openapiSpec = swaggerJsdoc(swaggerOptions);
 
 // ─── Middleware Global ────────────────────────────────────────────────────────
 
-app.use(cors()); // Izinkan request dari client app
-app.use(express.json()); // Parse body JSON
+app.use(cors());
+app.use(express.json());
 
-// ─── Error Handler untuk async routes ────────────────────────────────────────
-// Membungkus async handler agar error langsung diteruskan ke error middleware
-// tanpa perlu try-catch di setiap route.
-function asyncHandler(fn) {
-  return (req, res, next) => Promise.resolve(fn(req, res, next)).catch(next);
-}
-// Pasang ke semua route secara global (Express 5 sudah built-in, ini untuk v4)
-// Wrapper ini diaplikasikan per-route di file routes masing-masing.
-// Untuk simplisitas, kita pasang global error middleware di bawah.
+// ─── API Documentation (Scalar) ───────────────────────────────────────────────
+
+app.get('/openapi.json', (req, res) => res.json(openapiSpec));
+
+app.use('/docs', apiReference({
+  theme:   'kepler',
+  spec:    { content: openapiSpec },
+}));
 
 // ─── Routes ───────────────────────────────────────────────────────────────────
 
@@ -40,18 +88,19 @@ app.get('/', (req, res) => {
   res.json({
     service: 'Custom QRIS Payment Gateway',
     version: '1.0.0',
-    status: 'running',
+    status:  'running',
     timestamp: new Date().toISOString(),
+    docs: '/docs',
     endpoints: {
-      checkout:      'POST /api/checkout',
-      webhook:       'POST /api/webhook/incoming-fund',
-      cleanup_cron:  'GET  /api/internal/cleanup',
+      checkout:     'POST /api/checkout',
+      poll_status:  'GET  /api/payment-status/:id',
+      webhook:      'POST /api/webhook/incoming-fund',
+      cleanup_cron: 'GET  /api/internal/cleanup',
     },
   });
 });
 
 // ─── Global Error Handler ─────────────────────────────────────────────────────
-// Menangkap error dari async route yang throw tanpa catch
 
 // eslint-disable-next-line no-unused-vars
 app.use((err, req, res, next) => {
@@ -63,17 +112,15 @@ app.use((err, req, res, next) => {
 });
 
 // ─── Start Server ─────────────────────────────────────────────────────────────
-// Di Vercel, `listen` tidak dipanggil (module di-export).
-// Di lokal (development), server berjalan di PORT yang ditentukan.
 
 const PORT = process.env.PORT || 3000;
 
 if (require.main === module) {
   app.listen(PORT, () => {
     console.log(`✅ Payment Gateway berjalan di http://localhost:${PORT}`);
-    console.log(`   Environment: ${process.env.NODE_ENV || 'development'}`);
+    console.log(`   Docs        : http://localhost:${PORT}/docs`);
+    console.log(`   Environment : ${process.env.NODE_ENV || 'development'}`);
   });
 }
 
-// Export untuk Vercel serverless
 module.exports = app;

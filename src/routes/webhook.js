@@ -68,6 +68,66 @@ function validateWebhookSecret(req, res, next) {
  * 4. Update status menjadi PAID
  * 5. Kembalikan detail transaksi yang berhasil di-mark PAID
  */
+/**
+ * @swagger
+ * /api/webhook/incoming-fund:
+ *   post:
+ *     summary: Konfirmasi pembayaran masuk (dipanggil sistem eksternal)
+ *     description: |
+ *       Endpoint ini dipanggil oleh sistem otomasi eksternal (Make.com, Zapier, dll)
+ *       ketika mendeteksi dana masuk dari mutasi rekening atau notifikasi email.
+ *
+ *       Sistem akan mencari transaksi PENDING dengan `final_amount` yang cocok
+ *       dan mengubah statusnya menjadi `PAID`.
+ *
+ *       **Keamanan:** Wajib menyertakan header `x-webhook-secret`.
+ *     tags:
+ *       - Webhook
+ *     security:
+ *       - WebhookSecret: []
+ *     requestBody:
+ *       required: true
+ *       content:
+ *         application/json:
+ *           schema:
+ *             type: object
+ *             required: [final_amount]
+ *             properties:
+ *               final_amount:
+ *                 type: integer
+ *                 example: 50123
+ *                 description: Nominal yang diterima persis (sudah termasuk unique code)
+ *     responses:
+ *       200:
+ *         description: Pembayaran berhasil dikonfirmasi, status diubah ke PAID
+ *         content:
+ *           application/json:
+ *             schema:
+ *               type: object
+ *               properties:
+ *                 success:
+ *                   type: boolean
+ *                   example: true
+ *                 data:
+ *                   type: object
+ *                   properties:
+ *                     transaction_id:
+ *                       type: string
+ *                       format: uuid
+ *                     status:
+ *                       type: string
+ *                       example: PAID
+ *                     final_amount:
+ *                       type: integer
+ *                       example: 50123
+ *                     paid_at:
+ *                       type: string
+ *                       format: date-time
+ *       401:
+ *         description: x-webhook-secret tidak valid atau tidak disertakan
+ *       404:
+ *         description: Tidak ada transaksi PENDING dengan final_amount tersebut
+ */
 router.post('/incoming-fund', validateWebhookSecret, async (req, res) => {
   const { final_amount } = req.body;
 
