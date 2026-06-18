@@ -12,7 +12,6 @@ require('dotenv').config();
 const express      = require('express');
 const cors         = require('cors');
 const swaggerJsdoc = require('swagger-jsdoc');
-const { apiReference } = require('@scalar/express-api-reference');
 
 const app = express();
 
@@ -71,10 +70,24 @@ app.use(express.json());
 
 app.get('/openapi.json', (req, res) => res.json(openapiSpec));
 
-app.use('/docs', apiReference({
-  theme:   'kepler',
-  spec:    { content: openapiSpec },
-}));
+app.use('/docs', async (req, res, next) => {
+  try {
+    const { apiReference } = await import('@scalar/express-api-reference');
+    const scalarMiddleware = apiReference({
+      spec: {
+        content: openapiSpec,
+      },
+      theme: 'kepler',
+      layout: 'modern',
+      metaData: {
+        title: 'Payment Gateway Docs',
+      },
+    });
+    return scalarMiddleware(req, res, next);
+  } catch (err) {
+    next(err);
+  }
+});
 
 // ─── Routes ───────────────────────────────────────────────────────────────────
 
